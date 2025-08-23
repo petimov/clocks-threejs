@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
 
 // TEXTURE FUNCTIONS - DEFINED FIRST
 function createFallbackEnvMap() {
@@ -180,7 +179,7 @@ let cLines = clockLines()
 ring1.add(cLines)
 
 // SETUP RENDERER, CAMERA, CONTROLS
-const camera = new THREE.PerspectiveCamera(10, window.innerWidth / window.innerHeight, 0.1, 200)
+const camera = new THREE.PerspectiveCamera(15, window.innerWidth / window.innerHeight, 0.1, 200)
 camera.position.set(0, 0, 25)
 
 const canvas = document.querySelector('canvas.threejs')
@@ -190,27 +189,40 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 const controls = new OrbitControls(camera, canvas)
 controls.enableDamping = true
 
-// LIGHTING
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.6)
+// IMPROVED LIGHTING - Added front light
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.8) // Increased ambient light
 scene.add(ambientLight)
 
-const keyLight = new THREE.DirectionalLight(0xffffff, 1.2)
+// Front light - directly illuminates the clock face
+const frontLight = new THREE.DirectionalLight(0xffffff, .3)
+frontLight.position.set(-2.1, 0, 10) // Positioned in front of the clock
+scene.add(frontLight)
+
+// Key light - main directional light
+const keyLight = new THREE.DirectionalLight(0xffffff, 0.8)
 keyLight.position.set(5, 8, 5)
 scene.add(keyLight)
 
-const fillLight = new THREE.DirectionalLight(0xffffff, 0.4)
+// Fill light - softer light from the side
+const fillLight = new THREE.DirectionalLight(0xffffff, 0.5)
 fillLight.position.set(-5, 3, -5)
 scene.add(fillLight)
 
-const rimLight = new THREE.DirectionalLight(0xffffff, 0.3)
+// Rim light - backlight to create edge highlights
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.4)
 rimLight.position.set(-3, -2, -3)
 scene.add(rimLight)
+
+// Add a point light near the front for additional illumination
+const pointLight = new THREE.PointLight(0xffffff, 0.6, 20)
+pointLight.position.set(1.4, .5, 8)
+scene.add(pointLight)
 
 function updateAllMaterials() {
   scene.traverse((object) => {
     if (object.isMesh && object.material) {
       object.material.envMap = envMap
-      object.material.envMapIntensity = 1.0
+      object.material.envMapIntensity = 1.2 // Slightly increased environment intensity
       object.material.needsUpdate = true
     }
   })
@@ -260,4 +272,5 @@ const renderloop = () => {
 // INITIAL RENDER
 renderer.setSize(window.innerWidth, window.innerHeight)
 renderer.setClearColor(0xffffff, 0)
+updateAllMaterials() // Call this to update materials with environment map
 renderloop()
