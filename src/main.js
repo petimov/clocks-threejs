@@ -1,151 +1,263 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
 
+// TEXTURE FUNCTIONS - DEFINED FIRST
+function createFallbackEnvMap() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const context = canvas.getContext('2d')
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, '#ffffff')
+  gradient.addColorStop(1, '#888888')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(canvas)
+}
 
-const scene = new THREE.Scene();
+function createBrushedMetalTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext('2d');
 
-function CustomRing(thickness, color) {
-  const material = new THREE.MeshPhongMaterial({
+  // FILL WITH BASE METAL COLOR FIRST - this prevents black areas
+  context.fillStyle = 'rgb(200, 200, 200)'; // Medium gray base
+  context.fillRect(0, 0, 512, 512);
+
+  // Then add brushed metal strokes on top
+  for (let i = 0; i < 20000; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const length = 25 + Math.random() * 35;
+    const brightness = 230 + Math.random() * 25; // Bright strokes
+
+    context.strokeStyle = `rgb(${brightness}, ${brightness}, ${brightness})`;
+    context.lineWidth = 1 + Math.random() * 1.5;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x + length, y + (Math.random() - 0.5) * 6);
+    context.stroke();
+  }
+
+  return new THREE.CanvasTexture(canvas)
+}
+
+// INITIALIZE SCENE AND TEXTURES
+const scene = new THREE.Scene()
+let envMap = createFallbackEnvMap()
+const brushedMetal = createBrushedMetalTexture()
+
+// GEOMETRY FUNCTIONS
+function CustomRing(thickness, color, roughness = 0.3) {
+  const material = new THREE.MeshStandardMaterial({
     color,
-    side: THREE.DoubleSide
+    side: THREE.DoubleSide,
+    metalness: 0.9,
+    roughness: roughness,
+    map: brushedMetal,
+    envMap: envMap,
+    envMapIntensity: 0.8
   });
 
-  let ring = new THREE.Mesh(
-    new THREE.RingGeometry(2, 2 + thickness, 70, 1, 0, Math.PI * 2),
+  // Front ring (at the front surface)
+  let frontRing = new THREE.Mesh(
+    new THREE.RingGeometry(2, 2 + thickness, 70, 1),
     material
   );
-  ring.position.set(0, 0, 0.25 * 0.5);
+  frontRing.position.set(0, 0, 0.25 / 2); // Position at front surface
 
+  // Back ring (at the back surface)  
+  let backRing = new THREE.Mesh(
+    new THREE.RingGeometry(2, 2 + thickness, 70, 1),
+    material
+  );
+  backRing.position.set(0, 0, -0.25 / 2); // Position at back surface
+  backRing.rotation.x = Math.PI; // Flip to face outward
+
+  // Outer cylinder wall (connect front and back rings)
   let outerCylinder = new THREE.Mesh(
     new THREE.CylinderGeometry(2 + thickness, 2 + thickness, 0.25, 70, 1, true),
     material
   );
   outerCylinder.rotation.x = Math.PI * 0.5;
+  outerCylinder.position.z = 0; // Center in Z
 
+  // Inner cylinder wall (connect front and back rings)
   let innerCylinder = new THREE.Mesh(
     new THREE.CylinderGeometry(2, 2, 0.25, 140, 1, true),
     material
   );
   innerCylinder.rotation.x = Math.PI * 0.5;
+  innerCylinder.position.z = 0; // Center in Z
 
   let group = new THREE.Group();
-  group.add(ring, outerCylinder, innerCylinder);
+  group.add(frontRing, backRing, outerCylinder, innerCylinder);
 
   return group;
 }
 
-let ring1 = CustomRing(0.65, "white");
-ring1.scale.set(0.75, 0.75, 0.75);
-
-let ring2 = CustomRing(0.35, new THREE.Color(0.25, 0.225, 0.215));
-ring2.scale.set(1.05, 1.05, 1.05);
-scene.add(ring2);
-
-let ring3 = CustomRing(0.15, new THREE.Color(0.7, 0.7, 0.7));
-ring3.scale.set(1.3, 1.3, 1.3);
-scene.add(ring3);
-
-// clock hands
-function Line(height, width, depth, color) {
-  const material = new THREE.MeshPhongMaterial({
+function Line(height, width, depth, color, roughness = 0.2) {
+  const material = new THREE.MeshStandardMaterial({
     color,
-    side: THREE.DoubleSide
-  });
+    side: THREE.DoubleSide,
+    metalness: 0.95,
+    roughness: roughness,
+    map: brushedMetal,
+    envMap: envMap,
+    envMapIntensity: 0.7
+  })
 
   let box = new THREE.Mesh(
     new THREE.BoxGeometry(width, height, depth),
     material
-  );
-  box.position.set(0, height / 2, 0);
+  )
+  box.position.set(0, height / 2, 0)
 
   let topCap = new THREE.Mesh(
     new THREE.CylinderGeometry(width * 0.5, width * 0.5, depth, 10),
     material
-  );
-  topCap.rotation.x = Math.PI * 0.5;
-  topCap.position.set(0, height, 0);
+  )
+  topCap.rotation.x = Math.PI * 0.5
+  topCap.position.set(0, height, 0)
 
   let bottomCap = new THREE.Mesh(
     new THREE.CylinderGeometry(width * 0.5, width * 0.5, depth, 10),
     material
-  );
-  bottomCap.rotation.x = Math.PI * 0.5;
-  bottomCap.position.set(0, 0, 0);
+  )
+  bottomCap.rotation.x = Math.PI * 0.5
+  bottomCap.position.set(0, 0, 0)
 
-  let group = new THREE.Group();
-  group.add(box, topCap, bottomCap);
+  let group = new THREE.Group()
+  group.add(box, topCap, bottomCap)
 
-
-  return group;
+  return group
 }
 
-let hourLine = Line(0.55, 0.135, 0.07, "white");
-scene.add(hourLine);
+function rotateLine(line, angle, radius, depthTranslation) {
+  line.position.set(0, 0, 0)
+  line.rotation.set(0, 0, 0)
+  line.rotation.z = -angle
+  line.position.x = Math.sin(angle) * radius
+  line.position.y = Math.cos(angle) * radius
+  line.position.z = depthTranslation
+}
 
-let minutesLine = Line(0.8, 0.135, 0.07, new THREE.Color(0.5, 0.5, 0.5));
-scene.add(minutesLine);
+function clockLines() {
+  let group = new THREE.Group()
+  for (let i = 0; i < 12; i++) {
+    let line = Line(0.1, 0.075, 0.025, new THREE.Color(0.65, 0.65, 0.65))
+    rotateLine(line, i / 12 * Math.PI * 2, 1.7, 0.1)
+    group.add(line)
+  }
+  return group
+}
 
-let secondsLine = Line(1, 0.075, 0.07, new THREE.Color(0.2, 0.2, 0.2));
-scene.add(secondsLine);
+// CREATE CLOCK COMPONENTS
+let ring1 = CustomRing(0.65, "white", 0.2)
+ring1.scale.set(0.75, 0.75, 0.75)
+scene.add(ring1)
+
+let ring2 = CustomRing(0.35, new THREE.Color(0.25, 0.225, 0.215), 0.6)
+ring2.scale.set(1.05, 1.05, 1.05)
+scene.add(ring2)
+
+let ring3 = CustomRing(0.15, new THREE.Color(0.7, 0.7, 0.7), 0.4)
+ring3.scale.set(1.3, 1.3, 1.3)
+scene.add(ring3)
+
+let hourLine = Line(0.55, 0.135, 0.07, "white", 0.1)
+scene.add(hourLine)
+
+let minutesLine = Line(0.8, 0.135, 0.07, new THREE.Color(0.5, 0.5, 0.5), 0.15)
+scene.add(minutesLine)
+
+let secondsLine = Line(1, 0.075, 0.07, new THREE.Color(0.2, 0.2, 0.2), 0.1)
+scene.add(secondsLine)
+
+let cLines = clockLines()
+ring1.add(cLines)
+
+// SETUP RENDERER, CAMERA, CONTROLS
+const camera = new THREE.PerspectiveCamera(10, window.innerWidth / window.innerHeight, 0.1, 200)
+camera.position.set(0, 0, 25)
+
+const canvas = document.querySelector('canvas.threejs')
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+
+const controls = new OrbitControls(camera, canvas)
+controls.enableDamping = true
+
+// LIGHTING
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.6)
+scene.add(ambientLight)
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.2)
+keyLight.position.set(5, 8, 5)
+scene.add(keyLight)
+
+const fillLight = new THREE.DirectionalLight(0xffffff, 0.4)
+fillLight.position.set(-5, 3, -5)
+scene.add(fillLight)
+
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.3)
+rimLight.position.set(-3, -2, -3)
+scene.add(rimLight)
+
+function updateAllMaterials() {
+  scene.traverse((object) => {
+    if (object.isMesh && object.material) {
+      object.material.envMap = envMap
+      object.material.envMapIntensity = 1.0
+      object.material.needsUpdate = true
+    }
+  })
+}
 
 
-const camera = new THREE.PerspectiveCamera(10, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 0, 25);
-
-const canvas = document.querySelector('canvas.threejs');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-
-// init light
-const light = new THREE.AmbientLight(0xffffff, 0.2);
-scene.add(light);
-
-const pointLight = new THREE.PointLight(0xff0000, 1, 100);
-pointLight.position.set(50, 50, 50);
-scene.add(pointLight);
-
-
-scene.add(ring1);
-
-
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+// MOUSE INTERACTION
+let mouseX = 0
+let mouseY = 0
+window.addEventListener("mousemove", (e) => {
+  mouseX = (e.clientX / window.innerWidth) * 2 - 1
+  mouseY = -(e.clientY / window.innerHeight) * 2 + 1
 })
 
-function rotateLine(line, angle, topTranslation, depthTranslation) {
-  line.position.set(0, 0, 0);
-  line.rotation.set(0, 0, 0);
+// WINDOW RESIZE
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(window.innerWidth, window.innerHeight)
+})
 
-  line.rotation.z = -angle;
-
-  line.position.y = topTranslation;
-  line.position.z = depthTranslation;
-}
-
+// RENDER LOOP
 const renderloop = () => {
-  renderer.render(scene, camera);
-  window.requestAnimationFrame(renderloop);
-  controls.update();
+  renderer.render(scene, camera)
+  window.requestAnimationFrame(renderloop)
+  controls.update()
 
-  let date = new Date();
+  let date = new Date()
+  let hourAngle = (date.getHours() % 12) / 12 * Math.PI * 2
+  let minutesAngle = date.getMinutes() / 60 * Math.PI * 2
+  let secondsAngle = (date.getSeconds() + date.getMilliseconds() / 1000) / 60 * Math.PI * 2
 
-  let hourAngle = (date.getHours() % 12) / 12 * Math.PI * 2;
-  let minutesAngle = date.getMinutes() / 60 * Math.PI * 2;
-  let secondsAngle = (date.getSeconds() + date.getMilliseconds() / 1000) / 60 * Math.PI * 2;
+  rotateLine(hourLine, hourAngle, 0, 0)
+  rotateLine(minutesLine, minutesAngle, 0, -0.1)
+  rotateLine(secondsLine, secondsAngle, 0, 0.1)
 
-  rotateLine(hourLine, hourAngle, 0, 0);
-  rotateLine(minutesLine, minutesAngle, 0, -0.1);
-  rotateLine(secondsLine, secondsAngle, 0, 0.1);
+  if (ring1 && ring2 && ring3) {
+    ring1.rotation.x = mouseY * 0.03
+    ring1.rotation.y = mouseX * 0.03
+    ring2.rotation.x = mouseY * 0.02
+    ring2.rotation.y = mouseX * 0.02
+    ring3.rotation.x = -mouseY * 0.025
+    ring3.rotation.y = -mouseX * 0.025
+  }
 }
 
-renderloop();
-
-renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(0xffffff, 0);
-renderer.render(scene, camera);
+// INITIAL RENDER
+renderer.setSize(window.innerWidth, window.innerHeight)
+renderer.setClearColor(0xffffff, 0)
+renderloop()
