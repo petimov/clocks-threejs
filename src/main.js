@@ -1,5 +1,57 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { scroll } from "motion";
+import Lenis from 'lenis';
+
+const lenis = new Lenis();
+
+function raf(time) {
+  lenis.raf(time);
+  requestAnimationFrame(raf);
+}
+requestAnimationFrame(raf);
+
+// Keyboard navigation handler
+const handleKeyPress = (e) => {
+  const scrollAmount = 100;
+
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      lenis.scrollTo(lenis.scroll + scrollAmount, { lock: false });
+      break;
+    case 'ArrowUp':
+      e.preventDefault();
+      lenis.scrollTo(lenis.scroll - scrollAmount, { lock: false });
+      break;
+    case 'PageDown':
+      e.preventDefault();
+      lenis.scrollTo(lenis.scroll + window.innerHeight, { lock: false });
+      break;
+    case 'PageUp':
+      e.preventDefault();
+      lenis.scrollTo(lenis.scroll - window.innerHeight, { lock: false });
+      break;
+    case 'Home':
+      e.preventDefault();
+      lenis.scrollTo(0, { lock: false });
+      break;
+    case 'End':
+      e.preventDefault();
+      lenis.scrollTo(document.body.scrollHeight, { lock: false });
+      break;
+    case ' ': // Space bar
+      e.preventDefault();
+      if (e.shiftKey) {
+        lenis.scrollTo(lenis.scroll - window.innerHeight, { lock: false });
+      } else {
+        lenis.scrollTo(lenis.scroll + window.innerHeight, { lock: false });
+      }
+      break;
+  }
+};
+
+window.addEventListener('keydown', handleKeyPress, { passive: false });
 
 // TEXTURE FUNCTIONS - DEFINED FIRST
 function createFallbackEnvMap() {
@@ -187,7 +239,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 
 const controls = new OrbitControls(camera, canvas)
-controls.enableDamping = true
+controls.enableZoom = false;
+controls.enableDamping = true;
 
 // IMPROVED LIGHTING - Added front light
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.8) // Increased ambient light
@@ -222,11 +275,32 @@ function updateAllMaterials() {
   scene.traverse((object) => {
     if (object.isMesh && object.material) {
       object.material.envMap = envMap
-      object.material.envMapIntensity = 1.2 // Slightly increased environment intensity
+      object.material.envMapIntensity = 1.2
       object.material.needsUpdate = true
     }
   })
 }
+
+// FRAMER
+
+let scrollProgress = 0;
+scroll((progress) => {
+  scrollProgress = progress;
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+
+  const rotation = scrollProgress * Math.PI * 2;
+  ring1.rotation.y = rotation * 0.2;
+  ring2.rotation.y = rotation * 0.3;
+  ring2.rotation.x = rotation * 0.1;
+  ring3.rotation.y = -rotation * 0.2;
+
+
+}
+animate();
 
 
 // MOUSE INTERACTION
